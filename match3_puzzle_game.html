@@ -1,0 +1,495 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Match-3 Puzzle Game</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Arial', sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            padding: 20px;
+        }
+
+        .game-container {
+            background: rgba(255, 255, 255, 0.95);
+            border-radius: 20px;
+            padding: 30px;
+            box-shadow: 0 20px 40px rgba(0, 0, 0, 0.3);
+            text-align: center;
+            backdrop-filter: blur(10px);
+        }
+
+        .game-header {
+            margin-bottom: 30px;
+        }
+
+        .game-title {
+            color: #333;
+            font-size: 2.5em;
+            font-weight: bold;
+            margin-bottom: 10px;
+            text-shadow: 2px 2px 4px rgba(0, 0, 0, 0.1);
+        }
+
+        .game-info {
+            display: flex;
+            justify-content: space-between;
+            margin-bottom: 20px;
+            font-size: 1.2em;
+            font-weight: bold;
+        }
+
+        .score {
+            color: #4CAF50;
+        }
+
+        .moves {
+            color: #FF9800;
+        }
+
+        .game-board {
+            display: grid;
+            grid-template-columns: repeat(8, 60px);
+            grid-template-rows: repeat(8, 60px);
+            gap: 2px;
+            justify-content: center;
+            background: #333;
+            padding: 10px;
+            border-radius: 10px;
+            margin-bottom: 20px;
+        }
+
+        .cell {
+            width: 60px;
+            height: 60px;
+            border-radius: 8px;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 24px;
+            border: 2px solid transparent;
+            position: relative;
+            overflow: hidden;
+        }
+
+        .cell:hover {
+            transform: scale(1.05);
+            box-shadow: 0 5px 15px rgba(0, 0, 0, 0.3);
+        }
+
+        .cell.selected {
+            border-color: #FFD700;
+            transform: scale(1.1);
+            box-shadow: 0 0 20px rgba(255, 215, 0, 0.6);
+        }
+
+        .cell.matching {
+            animation: pulse 0.6s ease-in-out;
+        }
+
+        .gem-0 { background: linear-gradient(45deg, #FF6B6B, #FF8E53); } /* Red */
+        .gem-1 { background: linear-gradient(45deg, #4ECDC4, #44A08D); } /* Teal */
+        .gem-2 { background: linear-gradient(45deg, #45B7D1, #96C93D); } /* Blue */
+        .gem-3 { background: linear-gradient(45deg, #F7DC6F, #F39C12); } /* Yellow */
+        .gem-4 { background: linear-gradient(45deg, #BB8FCE, #8E44AD); } /* Purple */
+        .gem-5 { background: linear-gradient(45deg, #85C1E9, #3498DB); } /* Light Blue */
+
+        .restart-btn {
+            background: linear-gradient(45deg, #667eea, #764ba2);
+            color: white;
+            border: none;
+            padding: 15px 30px;
+            font-size: 1.1em;
+            font-weight: bold;
+            border-radius: 25px;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            box-shadow: 0 5px 15px rgba(0, 0, 0, 0.2);
+        }
+
+        .restart-btn:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 8px 20px rgba(0, 0, 0, 0.3);
+        }
+
+        @keyframes pulse {
+            0% { transform: scale(1); }
+            50% { transform: scale(1.2); background: #FFD700; }
+            100% { transform: scale(1); }
+        }
+
+        @keyframes fallDown {
+            from {
+                transform: translateY(-100px);
+                opacity: 0;
+            }
+            to {
+                transform: translateY(0);
+                opacity: 1;
+            }
+        }
+
+        .falling {
+            animation: fallDown 0.5s ease-out;
+        }
+
+        .combo-text {
+            position: fixed;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            font-size: 3em;
+            font-weight: bold;
+            color: #FFD700;
+            text-shadow: 2px 2px 4px rgba(0, 0, 0, 0.5);
+            pointer-events: none;
+            z-index: 1000;
+            animation: comboAnimation 1s ease-out;
+        }
+
+        @keyframes comboAnimation {
+            0% { opacity: 0; transform: translate(-50%, -50%) scale(0.5); }
+            50% { opacity: 1; transform: translate(-50%, -50%) scale(1.2); }
+            100% { opacity: 0; transform: translate(-50%, -50%) scale(1); }
+        }
+    </style>
+</head>
+<body>
+    <div class="game-container">
+        <div class="game-header">
+            <h1 class="game-title">🎮 Match-3 Puzzle</h1>
+            <div class="game-info">
+                <div class="score">Score: <span id="score">0</span></div>
+                <div class="moves">Moves: <span id="moves">30</span></div>
+            </div>
+        </div>
+        
+        <div id="gameBoard" class="game-board"></div>
+        
+        <button class="restart-btn" onclick="initGame()">🔄 New Game</button>
+    </div>
+
+    <script>
+        const BOARD_SIZE = 8;
+        const GEM_TYPES = 6;
+        let board = [];
+        let selectedCell = null;
+        let score = 0;
+        let moves = 30;
+        let gameActive = true;
+
+        // Gem symbols for visual representation
+        const gemSymbols = ['💎', '🔷', '🔶', '⭐', '💜', '🔵'];
+
+        function initGame() {
+            board = [];
+            score = 0;
+            moves = 30;
+            gameActive = true;
+            selectedCell = null;
+            
+            updateDisplay();
+            createBoard();
+            fillBoard();
+            renderBoard();
+        }
+
+        function createBoard() {
+            const gameBoard = document.getElementById('gameBoard');
+            gameBoard.innerHTML = '';
+            
+            for (let row = 0; row < BOARD_SIZE; row++) {
+                board[row] = [];
+                for (let col = 0; col < BOARD_SIZE; col++) {
+                    board[row][col] = -1;
+                    
+                    const cell = document.createElement('div');
+                    cell.className = 'cell';
+                    cell.dataset.row = row;
+                    cell.dataset.col = col;
+                    cell.addEventListener('click', () => handleCellClick(row, col));
+                    gameBoard.appendChild(cell);
+                }
+            }
+        }
+
+        function fillBoard() {
+            for (let row = 0; row < BOARD_SIZE; row++) {
+                for (let col = 0; col < BOARD_SIZE; col++) {
+                    if (board[row][col] === -1) {
+                        let gemType;
+                        do {
+                            gemType = Math.floor(Math.random() * GEM_TYPES);
+                        } while (wouldCreateMatch(row, col, gemType));
+                        
+                        board[row][col] = gemType;
+                    }
+                }
+            }
+        }
+
+        function wouldCreateMatch(row, col, gemType) {
+            // Check horizontal match
+            if (col >= 2 && board[row][col-1] === gemType && board[row][col-2] === gemType) {
+                return true;
+            }
+            
+            // Check vertical match
+            if (row >= 2 && board[row-1][col] === gemType && board[row-2][col] === gemType) {
+                return true;
+            }
+            
+            return false;
+        }
+
+        function renderBoard() {
+            const cells = document.querySelectorAll('.cell');
+            cells.forEach((cell, index) => {
+                const row = Math.floor(index / BOARD_SIZE);
+                const col = index % BOARD_SIZE;
+                const gemType = board[row][col];
+                
+                cell.className = `cell gem-${gemType}`;
+                cell.textContent = gemSymbols[gemType];
+                
+                if (selectedCell && selectedCell.row === row && selectedCell.col === col) {
+                    cell.classList.add('selected');
+                }
+            });
+        }
+
+        function handleCellClick(row, col) {
+            if (!gameActive) return;
+            
+            if (!selectedCell) {
+                selectedCell = {row, col};
+                renderBoard();
+            } else if (selectedCell.row === row && selectedCell.col === col) {
+                selectedCell = null;
+                renderBoard();
+            } else if (isAdjacent(selectedCell.row, selectedCell.col, row, col)) {
+                swapGems(selectedCell.row, selectedCell.col, row, col);
+                selectedCell = null;
+            } else {
+                selectedCell = {row, col};
+                renderBoard();
+            }
+        }
+
+        function isAdjacent(row1, col1, row2, col2) {
+            const rowDiff = Math.abs(row1 - row2);
+            const colDiff = Math.abs(col1 - col2);
+            return (rowDiff === 1 && colDiff === 0) || (rowDiff === 0 && colDiff === 1);
+        }
+
+        function swapGems(row1, col1, row2, col2) {
+            // Temporarily swap
+            const temp = board[row1][col1];
+            board[row1][col1] = board[row2][col2];
+            board[row2][col2] = temp;
+            
+            // Check if swap creates matches
+            const matches1 = findMatches(row1, col1);
+            const matches2 = findMatches(row2, col2);
+            
+            if (matches1.length > 0 || matches2.length > 0) {
+                moves--;
+                updateDisplay();
+                renderBoard();
+                setTimeout(() => {
+                    processMatches();
+                }, 300);
+            } else {
+                // Revert swap if no matches
+                board[row2][col2] = board[row1][col1];
+                board[row1][col1] = temp;
+                renderBoard();
+            }
+        }
+
+        function findMatches(startRow, startCol) {
+            const gemType = board[startRow][startCol];
+            const matches = [];
+            
+            // Check horizontal matches
+            let horizontalMatches = [{row: startRow, col: startCol}];
+            
+            // Check left
+            for (let col = startCol - 1; col >= 0 && board[startRow][col] === gemType; col--) {
+                horizontalMatches.unshift({row: startRow, col});
+            }
+            
+            // Check right
+            for (let col = startCol + 1; col < BOARD_SIZE && board[startRow][col] === gemType; col++) {
+                horizontalMatches.push({row: startRow, col});
+            }
+            
+            if (horizontalMatches.length >= 3) {
+                matches.push(...horizontalMatches);
+            }
+            
+            // Check vertical matches
+            let verticalMatches = [{row: startRow, col: startCol}];
+            
+            // Check up
+            for (let row = startRow - 1; row >= 0 && board[row][startCol] === gemType; row--) {
+                verticalMatches.unshift({row, col: startCol});
+            }
+            
+            // Check down
+            for (let row = startRow + 1; row < BOARD_SIZE && board[row][startCol] === gemType; row++) {
+                verticalMatches.push({row, col: startCol});
+            }
+            
+            if (verticalMatches.length >= 3) {
+                matches.push(...verticalMatches);
+            }
+            
+            // Remove duplicates
+            const uniqueMatches = [];
+            const seen = new Set();
+            for (const match of matches) {
+                const key = `${match.row}-${match.col}`;
+                if (!seen.has(key)) {
+                    seen.add(key);
+                    uniqueMatches.push(match);
+                }
+            }
+            
+            return uniqueMatches;
+        }
+
+        function findAllMatches() {
+            const allMatches = [];
+            const processed = new Set();
+            
+            for (let row = 0; row < BOARD_SIZE; row++) {
+                for (let col = 0; col < BOARD_SIZE; col++) {
+                    const key = `${row}-${col}`;
+                    if (!processed.has(key)) {
+                        const matches = findMatches(row, col);
+                        if (matches.length >= 3) {
+                            matches.forEach(match => processed.add(`${match.row}-${match.col}`));
+                            allMatches.push(...matches);
+                        }
+                    }
+                }
+            }
+            
+            return allMatches;
+        }
+
+        function processMatches() {
+            const matches = findAllMatches();
+            
+            if (matches.length > 0) {
+                // Highlight matching cells
+                matches.forEach(match => {
+                    const cellIndex = match.row * BOARD_SIZE + match.col;
+                    const cell = document.querySelectorAll('.cell')[cellIndex];
+                    cell.classList.add('matching');
+                });
+                
+                // Calculate score
+                const matchScore = matches.length * 10;
+                score += matchScore;
+                
+                // Show combo text for large matches
+                if (matches.length >= 5) {
+                    showComboText(matches.length >= 7 ? 'SUPER!' : 'COMBO!');
+                }
+                
+                setTimeout(() => {
+                    // Remove matched gems
+                    matches.forEach(match => {
+                        board[match.row][match.col] = -1;
+                    });
+                    
+                    dropGems();
+                    fillEmptySpaces();
+                    updateDisplay();
+                    renderBoard();
+                    
+                    // Check for more matches
+                    setTimeout(() => {
+                        if (findAllMatches().length > 0) {
+                            processMatches();
+                        } else {
+                            checkGameEnd();
+                        }
+                    }, 500);
+                }, 600);
+            } else {
+                checkGameEnd();
+            }
+        }
+
+        function dropGems() {
+            for (let col = 0; col < BOARD_SIZE; col++) {
+                let writePos = BOARD_SIZE - 1;
+                
+                for (let row = BOARD_SIZE - 1; row >= 0; row--) {
+                    if (board[row][col] !== -1) {
+                        board[writePos][col] = board[row][col];
+                        if (writePos !== row) {
+                            board[row][col] = -1;
+                        }
+                        writePos--;
+                    }
+                }
+            }
+        }
+
+        function fillEmptySpaces() {
+            for (let row = 0; row < BOARD_SIZE; row++) {
+                for (let col = 0; col < BOARD_SIZE; col++) {
+                    if (board[row][col] === -1) {
+                        board[row][col] = Math.floor(Math.random() * GEM_TYPES);
+                    }
+                }
+            }
+        }
+
+        function showComboText(text) {
+            const comboDiv = document.createElement('div');
+            comboDiv.className = 'combo-text';
+            comboDiv.textContent = text;
+            document.body.appendChild(comboDiv);
+            
+            setTimeout(() => {
+                document.body.removeChild(comboDiv);
+            }, 1000);
+        }
+
+        function updateDisplay() {
+            document.getElementById('score').textContent = score;
+            document.getElementById('moves').textContent = moves;
+        }
+
+        function checkGameEnd() {
+            if (moves <= 0) {
+                gameActive = false;
+                setTimeout(() => {
+                    alert(`Game Over! Final Score: ${score}`);
+                }, 100);
+            }
+        }
+
+        // Initialize the game
+        initGame();
+    </script>
+</body>
+</html>
